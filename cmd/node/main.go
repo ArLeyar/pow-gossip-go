@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"the-vault/internal/node"
+	"github.com/ArLeyar/pow-gossip-go/internal/node"
 )
 
 func main() {
@@ -22,7 +22,7 @@ func main() {
 	maxOut := flag.Int("max-out", 0, "outbound dial cap; 0 = unbounded")
 	maxIn := flag.Int("max-in", 0, "inbound connection cap; 0 = unbounded")
 	mempoolMax := flag.Int("mempool-max", 100000, "mempool size cap (FIFO eviction); 0 = unbounded")
-	network := flag.String("network", "the-vault", "network_id; rejects foreign networks")
+	network := flag.String("network", "pow-gossip-go", "network_id; rejects foreign networks")
 	flag.Parse()
 
 	if *difficulty < 0 || *difficulty > 8 {

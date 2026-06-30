@@ -4,7 +4,7 @@ import (
 	"net"
 	"sync"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 // peer is an active TCP connection to another node. addr is its advertised

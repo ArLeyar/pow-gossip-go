@@ -1,6 +1,6 @@
-# the-vault
+# pow-gossip-go
 
-[![CI](https://github.com/ArLeyar/the-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/ArLeyar/the-vault/actions/workflows/ci.yml)
+[![CI](https://github.com/ArLeyar/pow-gossip-go/actions/workflows/ci.yml/badge.svg)](https://github.com/ArLeyar/pow-gossip-go/actions/workflows/ci.yml)
 
 Учебная P2P-сеть нод на Go: **PoW-gossip сообщений**. Нода принимает произвольную строку, майнит nonce (Proof of Work), флудит соседям по TCP. Соседи проверяют PoW, кладут в мемпул, ре-флудят дальше. Блоков и цепи нет — это PoW-валидированный gossip, не блокчейн.
 
@@ -78,7 +78,7 @@ curl localhost:10003/peers      # топология (node3 узнала node1 �
 | `-max-out` | `0` | потолок исходящих дозвонов; `0` = без лимита |
 | `-max-in` | `0` | потолок входящих коннектов; `0` = без лимита |
 | `-mempool-max` | `100000` | потолок размера мемпула (FIFO-эвикция); `0` = без лимита |
-| `-network` | `the-vault` | network_id, отсекает чужие сети |
+| `-network` | `pow-gossip-go` | network_id, отсекает чужие сети |
 
 Одиночная нода вручную:
 

@@ -5,9 +5,9 @@ import (
 	"log"
 	"testing"
 
-	"the-vault/internal/consensus"
-	"the-vault/internal/mempool"
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/consensus"
+	"github.com/ArLeyar/pow-gossip-go/internal/mempool"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 func newGossiper(diff int) *Gossiper {

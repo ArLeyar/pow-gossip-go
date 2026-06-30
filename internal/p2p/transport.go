@@ -11,7 +11,7 @@ import (
 	"net"
 	"sync"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 // Handler receives transport events. It is implemented by the orchestrator.

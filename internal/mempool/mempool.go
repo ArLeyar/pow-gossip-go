@@ -5,7 +5,7 @@ package mempool
 import (
 	"sync"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 // Pool stores messages by ID, evicting the oldest (FIFO) past its limit.

@@ -7,10 +7,10 @@ import (
 	"log"
 	"time"
 
-	"the-vault/internal/gossip"
-	"the-vault/internal/mempool"
-	"the-vault/internal/message"
-	"the-vault/internal/p2p"
+	"github.com/ArLeyar/pow-gossip-go/internal/gossip"
+	"github.com/ArLeyar/pow-gossip-go/internal/mempool"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/p2p"
 )
 
 // Config holds a node's parameters, populated from CLI flags.

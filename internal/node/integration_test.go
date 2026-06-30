@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"the-vault/internal/node"
+	"github.com/ArLeyar/pow-gossip-go/internal/node"
 )
 
 // start brings up an in-process node on ephemeral ports (:0). Start binds the

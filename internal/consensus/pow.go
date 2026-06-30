@@ -6,7 +6,7 @@ package consensus
 import (
 	"strings"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 // Mine searches for a nonce whose hash starts with difficulty leading hex zeros.

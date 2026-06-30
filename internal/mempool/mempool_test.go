@@ -3,7 +3,7 @@ package mempool
 import (
 	"testing"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 func msg(text string, ts int64) message.Message {

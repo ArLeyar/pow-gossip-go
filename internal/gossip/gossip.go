@@ -5,9 +5,9 @@ package gossip
 import (
 	"log"
 
-	"the-vault/internal/consensus"
-	"the-vault/internal/mempool"
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/consensus"
+	"github.com/ArLeyar/pow-gossip-go/internal/mempool"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 // Gossiper decides a message's fate: dedup, verify PoW, and whether to re-flood.

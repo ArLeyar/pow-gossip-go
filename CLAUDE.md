@@ -1,4 +1,4 @@
-# the-vault — context for agents/teammates
+# pow-gossip-go — context for agents/teammates
 
 Учебная P2P-сеть: **PoW-gossip сообщений** на Go (не блокчейн — блоков/цепи нет). Нода берёт строку, майнит nonce, флудит соседям по TCP; соседи проверяют PoW, кладут в мемпул, ре-флудят. Только stdlib.
 

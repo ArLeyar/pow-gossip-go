@@ -54,7 +54,7 @@
 Один бинарь, разнесён по пакетам. Граф зависимостей ацикличен; `p2p` не знает про оркестрацию (события через интерфейс `Handler`).
 
 ```
-the-vault/
+pow-gossip-go/
   go.mod  Makefile  README.md  CLAUDE.md  AGENTS.md  .golangci.yml
   docs/         spec.md (этот файл) + adr.md (решения)
   scripts/      cluster.sh
@@ -91,7 +91,7 @@ type Frame struct {
 | `peers` | ответ на валидный hello | `{addrs: []string}` |
 | `message` | broadcast строки | `Message` (см. ниже) |
 
-**hello:** при подключении обе стороны шлют `hello` с `network_id` (флаг, дефолт `"the-vault"`) и своим публичным `listen_addr` (TCP-адрес для входящих). Если `network_id` чужой → лог `hello rejected` + дисконнект. Так ноды понимают, что они в одной сети.
+**hello:** при подключении обе стороны шлют `hello` с `network_id` (флаг, дефолт `"pow-gossip-go"`) и своим публичным `listen_addr` (TCP-адрес для входящих). Если `network_id` чужой → лог `hello rejected` + дисконнект. Так ноды понимают, что они в одной сети.
 
 **peers (peer exchange):** после валидного hello нода отвечает кадром `peers` со списком известных TCP-адресов. Получатель добавляет незнакомые адреса и инициирует к ним исходящие коннекты (если ещё не связан). Сеть достраивается: нода C, зная только B, узнаёт про A.
 
@@ -198,4 +198,4 @@ Stdlib `testing`, `go test ./...` (и `-race`).
 | `-max-out` | `0` | потолок исходящих дозвонов; 0 = без лимита |
 | `-max-in` | `0` | потолок входящих коннектов; 0 = без лимита |
 | `-mempool-max` | `100000` | потолок размера мемпула (FIFO-эвикция); 0 = без лимита |
-| `-network` | `the-vault` | network_id для hello |
+| `-network` | `pow-gossip-go` | network_id для hello |

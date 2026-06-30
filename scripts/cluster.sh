@@ -9,7 +9,7 @@ MAXOUT="${3:-0}"
 MAXIN="${4:-0}"
 BASE_TCP=9001
 BASE_HTTP=10001
-NET="the-vault"
+NET="pow-gossip-go"
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"

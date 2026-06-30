@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"the-vault/internal/message"
+	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
 
 func leadingZeros(h string) int {
