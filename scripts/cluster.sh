@@ -20,28 +20,22 @@ echo "building..."
 go build -o bin/node ./cmd/node
 
 pids=()
+cleaned=0
 cleanup() {
+  (( cleaned )) && return   # EXIT trap may fire after a signal; run once
+  cleaned=1
   echo
   echo "stopping cluster..."
-  for pid in "${pids[@]:-}"; do kill "$pid" 2>/dev/null || true; done
-  for pid in "${pids[@]:-}"; do wait "$pid" 2>/dev/null || true; done
+  if (( ${#pids[@]} )); then
+    for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+    for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+  fi
 }
-trap cleanup EXIT INT TERM
+# EXIT covers normal exit and signal-triggered exit, so cleanup runs exactly once.
+trap cleanup EXIT
 
-# wait_tcp waits until a node's TCP port starts accepting. The gossip listener comes up in
-# parallel with HTTP, so we must wait on TCP specifically: otherwise the next node dials before
-# bind and hits a refused connection with no retry.
-wait_tcp() {
-  local port="$1" tries=100
-  while (( tries-- > 0 )); do
-    if (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then return 0; fi
-    sleep 0.1
-  done
-  echo "node tcp $port not ready in time" >&2
-  return 1
-}
-
-# wait_ready polls HTTP /peers (for the curl hints printed at the end).
+# wait_ready polls HTTP /peers. The node binds its TCP gossip listener before HTTP, so once
+# HTTP answers the TCP port is already accepting and the next node can safely dial it.
 wait_ready() {
   local http="$1" tries=100
   while (( tries-- > 0 )); do
@@ -63,8 +57,7 @@ for (( i=1; i<=N; i++ )); do
 
   bin/node "${args[@]}" >"logs/node$i.log" 2>&1 &
   pids+=($!)
-  # Wait for TCP accept before starting the next node (which dials this port) + HTTP for hints.
-  wait_tcp "$tcp"
+  # Wait until the node is up before starting the next one (which dials this port).
   wait_ready "$http"
   printf 'node%-2d tcp=%-5d http=%-5d peers=%-16s log=logs/node%d.log\n' \
     "$i" "$tcp" "$http" "${peers:-<none>}" "$i"

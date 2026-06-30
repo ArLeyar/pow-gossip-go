@@ -48,7 +48,7 @@ func New(cfg Config, logger *log.Logger) *Node {
 }
 
 // Start brings up the gossip listener and HTTP, and dials the initial peers.
-// It does not block; cancel ctx to shut down.
+// It does not block; cancel ctx to shut down, then call Wait.
 func (n *Node) Start(ctx context.Context) error {
 	if err := n.tr.Start(ctx, n.cfg.Peers); err != nil {
 		return err
@@ -56,11 +56,15 @@ func (n *Node) Start(ctx context.Context) error {
 	return n.serveHTTP(ctx)
 }
 
+// Wait blocks until all transport goroutines have exited (after ctx cancel).
+func (n *Node) Wait() { n.tr.Wait() }
+
 // OnMessage dedups and verifies via the gossiper, then re-floods new messages
 // to every peer except the sender. Implements p2p.Handler.
 func (n *Node) OnMessage(m message.Message, fromAddr string) {
 	if n.gsp.Accept(m) {
-		n.tr.Broadcast(m, fromAddr)
+		k := n.tr.Broadcast(m, fromAddr)
+		n.log.Printf("recv msg %s from %s text=%q | relayed to %d peers", short(m.ID()), fromAddr, m.Text, k)
 	}
 }
 
@@ -73,7 +77,8 @@ func (n *Node) OnPeers(addrs []string) {
 // Broadcast injects a string at this node: mine PoW, store, flood to all peers.
 func (n *Node) Broadcast(text string) message.Message {
 	m := n.gsp.Create(text, time.Now().UnixNano())
-	n.tr.Broadcast(m, "")
+	k := n.tr.Broadcast(m, "")
+	n.log.Printf("relayed msg %s to %d peers", short(m.ID()), k)
 	return m
 }
 
@@ -88,3 +93,10 @@ func (n *Node) ListenAddr() string { return n.tr.ListenAddr() }
 
 // HTTPAddr is the resolved HTTP control address.
 func (n *Node) HTTPAddr() string { return n.cfg.HTTPAddr }
+
+func short(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
