@@ -13,10 +13,19 @@ make race       # under the race detector (keep it green)
 make lint       # golangci-lint (needs a binary built with the current go toolchain)
 make cluster N=8 DIFF=4          # bring up a local cluster
 ./scripts/cluster.sh 16 4 3 8    # N=16, diff=4, max-out=3, max-in=8
-go run ./cmd/node -port 9001 -http 10001
-curl -X POST localhost:10001/broadcast -d '{"text":"go"}'
-curl localhost:10001/mempool
 ```
+
+Manual multi-node run (`-http` defaults to `port+1000`):
+
+```bash
+go run ./cmd/node -port 9001                          # gossip :9001, HTTP :10001
+go run ./cmd/node -port 9002 -peers 127.0.0.1:9001    # HTTP :10002
+go run ./cmd/node -port 9003 -peers 127.0.0.1:9002 -difficulty 4
+curl -X POST localhost:10001/broadcast -d '{"text":"go"}'   # inject at node 1
+curl localhost:10003/mempool                                # arrives at node 3 via gossip
+```
+
+Full flag list: `-port -http -peers (csv) -difficulty -max-out -max-in -mempool-max -network`.
 
 ## Code map
 

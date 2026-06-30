@@ -93,8 +93,11 @@ nobody asked for. Add them when moving from a learning demo to a "ready to grow"
 These are understood and left out; they would matter in production, not in this scope.
 
 - **Head-of-line blocking on a slow peer.** `Transport.Broadcast` writes to each peer
-  synchronously in a loop. A peer with a full socket buffer stalls the relay for the rest.
-  Production: a per-peer send queue (buffered channel) so one slow consumer cannot block others.
+  synchronously in a loop. Each write has a 5s deadline and a failed write closes the connection
+  (the peer is then dropped), so a stuck or dead socket can no longer block the relay forever — it
+  errors out and is reclaimed. A genuinely slow-but-live peer can still add latency to the peers
+  after it in the loop, within that deadline. Production: a per-peer send queue (buffered channel)
+  so one slow consumer never blocks others.
 - **No heartbeat.** The handshake has a 5s read deadline (a peer that connects but never sends
   `hello` is dropped and its slot freed), but once a peer is established there is no ping/pong, so
   a peer that goes silent mid-session holds its inbound slot until shutdown. Production: periodic
