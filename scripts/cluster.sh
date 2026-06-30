@@ -31,7 +31,9 @@ cleanup() {
     for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
   fi
 }
-# EXIT covers normal exit and signal-triggered exit, so cleanup runs exactly once.
+# Explicit INT/TERM handlers exit (which fires the EXIT trap); the `cleaned` guard above keeps
+# cleanup to a single run. Relying on EXIT alone for SIGINT is not portable across bash versions.
+trap 'cleanup; exit 130' INT TERM
 trap cleanup EXIT
 
 # wait_ready polls HTTP /peers. The node binds its TCP gossip listener before HTTP, so once

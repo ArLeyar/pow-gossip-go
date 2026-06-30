@@ -86,6 +86,34 @@ func waitPeers(t *testing.T, n *node.Node, atLeast int, timeout time.Duration) {
 	})
 }
 
+// waitStable blocks until the topology stops changing: the total peer count across all nodes is
+// non-zero and unchanged for several consecutive polls. Gossip does not backfill peers that
+// connect after a broadcast, so a broadcast must wait until every edge is up.
+func waitStable(t *testing.T, nodes []*node.Node, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	prev, stable := -1, 0
+	for time.Now().Before(deadline) {
+		sum, allConnected := 0, true
+		for _, n := range nodes {
+			d := len(n.Peers())
+			sum += d
+			if d == 0 {
+				allConnected = false // a still-isolated node means the topology is not done
+			}
+		}
+		if allConnected && sum == prev {
+			if stable++; stable >= 5 {
+				return
+			}
+		} else {
+			stable, prev = 0, sum
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("topology did not stabilize within %s", timeout)
+}
+
 // A broadcast on one node reaches all others via multi-hop gossip.
 // max-out 1 forces a line topology (each node dials only its bootstrap peer, exchange cannot
 // add cross edges), so node0 and node4 have no direct edge — delivery proves the relay path,
@@ -95,7 +123,7 @@ func TestGossipConvergesAcrossChain(t *testing.T) {
 	defer cancel()
 
 	nodes := chain(ctx, t, 5, 1, 0)
-	waitPeers(t, nodes[0], 1, 2*time.Second)
+	waitStable(t, nodes, 3*time.Second) // whole line must be up; gossip won't backfill late edges
 
 	nodes[0].Broadcast("chain-msg")
 	waitAll(t, nodes, "chain-msg", 5*time.Second)
@@ -110,7 +138,7 @@ func TestBoundedFanoutConverges(t *testing.T) {
 
 	const N = 16
 	nodes := chain(ctx, t, N, 3, 8) // max-out 3, max-in 8
-	waitPeers(t, nodes[N-1], 1, 3*time.Second)
+	waitStable(t, nodes, 5*time.Second)
 
 	nodes[0].Broadcast("fanout")
 	waitAll(t, nodes, "fanout", 5*time.Second)
@@ -134,7 +162,7 @@ func TestConcurrentBroadcastNoDuplicates(t *testing.T) {
 
 	const N = 4
 	nodes := chain(ctx, t, N, 0, 0)
-	waitPeers(t, nodes[0], 1, 2*time.Second)
+	waitStable(t, nodes, 3*time.Second)
 
 	var wg sync.WaitGroup
 	for i := 0; i < N; i++ {
@@ -189,4 +217,31 @@ func TestSurvivesPeerDrop(t *testing.T) {
 
 	n0.Broadcast("after-drop")
 	waitAll(t, []*node.Node{n0, n2}, "after-drop", 3*time.Second)
+}
+
+// Nodes on different networks must not connect: the handshake rejects a network_id mismatch.
+func TestRejectsForeignNetwork(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	a := start(ctx, t, nil, 0, 0) // network "test"
+	b := node.New(node.Config{
+		NetworkID:  "other",
+		ListenAddr: "127.0.0.1:0",
+		HTTPAddr:   "127.0.0.1:0",
+		Difficulty: 2,
+		Peers:      []string{a.ListenAddr()},
+	}, log.New(io.Discard, "", 0))
+	if err := b.Start(ctx); err != nil {
+		t.Fatalf("start b: %v", err)
+	}
+
+	// Let the rejected handshake happen, then assert neither side registered a peer.
+	time.Sleep(500 * time.Millisecond)
+	if p := a.Peers(); len(p) != 0 {
+		t.Errorf("node a accepted a foreign-network peer: %v", p)
+	}
+	if p := b.Peers(); len(p) != 0 {
+		t.Errorf("node b connected to a foreign-network peer: %v", p)
+	}
 }

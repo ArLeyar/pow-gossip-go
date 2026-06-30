@@ -204,11 +204,18 @@ curl localhost:10003/mempool   # message arrived via gossip A->B->C
 
 - One goroutine per peer: reads frames in a loop (`bufio.Scanner`).
 - Writes to a peer are under a per-peer mutex (multiple gossip sources write to one socket).
-- Node state (`peers/mempool`) is under one node `sync.Mutex`.
-- HTTP handlers and mining run in their own goroutines and reach the node through the same
+- State is guarded by the mutex that owns it: the transport's peer table and counters under
+  `Transport.mu`, the mempool under its own `Pool.mu`. No shared lock across packages.
+- HTTP handlers and mining run in their own goroutines and reach the node through those
   mutex-guarded methods.
 - Mining in the HTTP handler is synchronous (to return id/nonce in the response); difficulty is
   low, so it does not block for long.
+- **Shutdown.** Cancelling the context closes the listener and every registered connection; a
+  per-connection watcher closes its socket on `ctx.Done` so the read loop unblocks and the
+  goroutine exits. `Node.Wait` blocks until the accept loop and all peer-connection goroutines
+  have exited. In-flight dials use `DialContext` and abort on cancel; the HTTP server is closed
+  on `ctx.Done` but is not part of `Wait`. So `Wait` guarantees no leaked peer read loops, not a
+  full lifecycle join of every goroutine.
 
 ## Logs
 
@@ -235,7 +242,7 @@ accept/reject/dup and Create (`gossip`); the atomic outbound reserve (`p2p`, `Te
 
 **Integration** (`internal/node`, in-process on `:0`, run under `-race`):
 - convergence across a chain — a broadcast reaches everyone multi-hop;
-- bounded fanout — 10 nodes, `max-out 3`: reaches everyone, the degree does not grow into a full mesh;
+- bounded fanout — 16 nodes, `max-out 3`: reaches everyone, the degree does not grow into a full mesh;
 - concurrent broadcast — N nodes at once, each ends with exactly N messages (duplicates over paths deduped), no races;
 - peer drop — the middle node leaves, delivery continues over a direct edge.
 
