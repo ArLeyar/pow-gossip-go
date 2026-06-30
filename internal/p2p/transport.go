@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"sync"
+	"time"
 
 	"github.com/ArLeyar/pow-gossip-go/internal/message"
 )
@@ -168,7 +169,7 @@ func (t *Transport) connect(addr string) {
 	}
 	t.mu.Unlock()
 
-	conn, err := net.Dial("tcp", addr)
+	conn, err := (&net.Dialer{}).DialContext(t.ctx, "tcp", addr)
 	if err != nil {
 		t.releaseOutbound()
 		t.log.Printf("dial %s failed: %v", addr, err)
@@ -224,6 +225,11 @@ func (t *Transport) handshake(conn net.Conn) (r *bufio.Scanner, peerAddr string,
 		return nil, "", false
 	}
 
+	// Bound the wait for the peer's hello so a silent peer cannot pin this goroutine
+	// (and, for an outbound conn, a reserved slot) forever. Cleared after a successful
+	// handshake — steady-state gossip peers are legitimately idle between messages.
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+
 	r = bufio.NewScanner(conn)
 	r.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	if !r.Scan() {
@@ -242,6 +248,10 @@ func (t *Transport) handshake(conn net.Conn) (r *bufio.Scanner, peerAddr string,
 		t.log.Printf("hello rejected %s net=%s (want %s)", ph.ListenAddr, ph.NetworkID, t.networkID)
 		return nil, "", false
 	}
+	if ph.ListenAddr == "" {
+		return nil, "", false // no advertised address: cannot dedup or dial back
+	}
+	_ = conn.SetReadDeadline(time.Time{}) // clear the deadline for the steady-state read loop
 	return r, ph.ListenAddr, true
 }
 
@@ -311,12 +321,15 @@ func (t *Transport) Broadcast(m message.Message, except string) int {
 		}
 	}
 	t.mu.Unlock()
+	sent := 0
 	for _, p := range targets {
 		if err := p.send("message", m); err != nil {
 			t.log.Printf("send to %s failed: %v", p.addr, err)
+			continue
 		}
+		sent++
 	}
-	return len(targets)
+	return sent
 }
 
 // Dial initiates outbound connections (also used for peer exchange).

@@ -38,8 +38,10 @@ func main() {
 	}
 
 	var peers []string
-	if *peersCSV != "" {
-		peers = strings.Split(*peersCSV, ",")
+	for _, p := range strings.Split(*peersCSV, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			peers = append(peers, p)
+		}
 	}
 
 	cfg := node.Config{

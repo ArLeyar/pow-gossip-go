@@ -21,6 +21,7 @@ func (n *Node) serveHTTP(ctx context.Context) error {
 		var body struct {
 			Text string `json:"text"`
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // cap the body at 1 MiB
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Text == "" {
 			http.Error(w, "want non-empty {\"text\":\"...\"}", http.StatusBadRequest)
 			return

@@ -131,7 +131,7 @@ gossip accept/reject/dup; atomic outbound reserve.
 
 **Integration** (`internal/node`, in-process, also run under `-race`):
 - **convergence across a chain** — a broadcast on one node reaches all others multi-hop;
-- **bounded fanout** — 10 nodes, `max-out 3`: the message reaches everyone and the degree
+- **bounded fanout** — 16 nodes, `max-out 3`: the message reaches everyone and the degree
   does not blow up into a full mesh (the live review question: does it converge under a limit);
 - **concurrent broadcast** — N nodes broadcast at once, each ends with exactly N messages
   (duplicates over paths are deduped), no races under `-race`;

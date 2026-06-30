@@ -43,7 +43,7 @@ acyclic; `p2p` does not know `node` (it talks back through `Handler`). See READM
 
 ## Gotchas
 
-- `golangci-lint` must be built with the same go toolchain
-  (`go install .../golangci-lint/v2/cmd/golangci-lint@latest`), or it fails on a foreign stdlib.
+- `golangci-lint` must be built with the same go toolchain (CI pins it:
+  `go install .../golangci-lint/v2/cmd/golangci-lint@v2.12.2`), or it fails on a foreign stdlib.
 - The demo is localhost; `listen_addr` is advertised as `127.0.0.1:<port>`. A non-localhost
   setup needs a real advertised address (out of scope).

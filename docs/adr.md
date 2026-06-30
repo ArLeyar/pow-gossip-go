@@ -87,3 +87,25 @@ reasonable `max`.
 Message signatures, on-disk persistence, blocks/chain/reorg, adjustable difficulty,
 Sybil/replay protection, dial retries, frame compression. Each is a separate layer for a task
 nobody asked for. Add them when moving from a learning demo to a "ready to grow" base.
+
+## Known limits (deliberate, for a trusted-localhost demo)
+
+These are understood and left out; they would matter in production, not in this scope.
+
+- **Head-of-line blocking on a slow peer.** `Transport.Broadcast` writes to each peer
+  synchronously in a loop. A peer with a full socket buffer stalls the relay for the rest.
+  Production: a per-peer send queue (buffered channel) so one slow consumer cannot block others.
+- **No heartbeat.** The handshake has a 5s read deadline (a peer that connects but never sends
+  `hello` is dropped and its slot freed), but once a peer is established there is no ping/pong, so
+  a peer that goes silent mid-session holds its inbound slot until shutdown. Production: periodic
+  liveness pings.
+- **ID = sha256(text|timestamp).** Two different authors broadcasting the same text in the same
+  nanosecond collapse to one ID and one is deduped away. Vanishingly rare with `UnixNano`;
+  production would mix in an author/source identifier or a random salt.
+- **`Mine` is an unbounded loop** with no context cancellation. Bounded in practice because
+  difficulty is validated to `0..8`, which stays fast.
+- **Control API has no auth.** Anyone who can reach the HTTP port can broadcast. Acceptable for a
+  localhost demo; production would gate it.
+- **`Node.Wait` scope.** It joins the accept loop and peer-connection goroutines (no leaked read
+  loops). In-flight dials abort via `DialContext`; the HTTP server is closed on `ctx.Done` but is
+  not joined by `Wait`. It is a leak guard, not a full lifecycle manager.
