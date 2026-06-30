@@ -1,0 +1,5 @@
+/bin/
+/logs/
+/vault
+/the-vault
+*.log

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Поднимает цепочку из N нод на localhost. Каждая нода знает предыдущую (peer exchange достроит остальное).
+# Usage: scripts/cluster.sh [N] [DIFFICULTY] [MAX_OUT] [MAX_IN]   (defaults: 3 4 0 0; 0 = без лимита)
+set -euo pipefail
+
+N="${1:-3}"
+DIFF="${2:-4}"
+MAXOUT="${3:-0}"
+MAXIN="${4:-0}"
+BASE_TCP=9001
+BASE_HTTP=10001
+NET="the-vault"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+mkdir -p bin logs
+
+echo "building..."
+go build -o bin/vault ./cmd/node
+
+pids=()
+cleanup() {
+  echo
+  echo "stopping cluster..."
+  for pid in "${pids[@]:-}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${pids[@]:-}"; do wait "$pid" 2>/dev/null || true; done
+}
+trap cleanup EXIT INT TERM
+
+# wait_tcp ждёт пока TCP-порт ноды начнёт принимать (gossip-listener поднимается параллельно HTTP,
+# поэтому ждать надо именно TCP — иначе следующая нода дёрнет dial до bind и словит refused без ретрая).
+wait_tcp() {
+  local port="$1" tries=100
+  while (( tries-- > 0 )); do
+    if (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then return 0; fi
+    sleep 0.1
+  done
+  echo "node tcp $port not ready in time" >&2
+  return 1
+}
+
+# wait_ready поллит HTTP /peers (для подсказок curl в конце).
+wait_ready() {
+  local http="$1" tries=100
+  while (( tries-- > 0 )); do
+    if curl -sf "localhost:$http/peers" >/dev/null 2>&1; then return 0; fi
+    sleep 0.1
+  done
+  echo "node http $http not ready in time" >&2
+  return 1
+}
+
+for (( i=1; i<=N; i++ )); do
+  tcp=$(( BASE_TCP + i - 1 ))
+  http=$(( BASE_HTTP + i - 1 ))
+  peers=""
+  (( i > 1 )) && peers="127.0.0.1:$(( BASE_TCP + i - 2 ))"
+
+  args=(-port "$tcp" -http "$http" -difficulty "$DIFF" -max-out "$MAXOUT" -max-in "$MAXIN" -network "$NET")
+  [[ -n "$peers" ]] && args+=(-peers "$peers")
+
+  bin/vault "${args[@]}" >"logs/node$i.log" 2>&1 &
+  pids+=($!)
+  # ждём TCP-accept до старта следующей ноды (она дёрнет dial на этот порт) + HTTP для подсказок.
+  wait_tcp "$tcp"
+  wait_ready "$http"
+  printf 'node%-2d tcp=%-5d http=%-5d peers=%-16s log=logs/node%d.log\n' \
+    "$i" "$tcp" "$http" "${peers:-<none>}" "$i"
+done
+
+last_http=$(( BASE_HTTP + N - 1 ))
+echo
+echo "cluster up ($N nodes, difficulty=$DIFF). try:"
+echo "  curl -X POST localhost:$BASE_HTTP/broadcast -d '{\"text\":\"go\"}'"
+echo "  curl localhost:$last_http/mempool"
+echo "  curl localhost:$last_http/peers"
+echo
+echo "Ctrl-C to stop all nodes."
+wait
