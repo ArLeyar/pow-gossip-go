@@ -1,5 +1,7 @@
 # the-vault
 
+[![CI](https://github.com/ArLeyar/the-vault/actions/workflows/ci.yml/badge.svg)](https://github.com/ArLeyar/the-vault/actions/workflows/ci.yml)
+
 Учебная P2P-сеть нод на Go: **PoW-gossip сообщений**. Нода принимает произвольную строку, майнит nonce (Proof of Work), флудит соседям по TCP. Соседи проверяют PoW, кладут в мемпул, ре-флудят дальше. Блоков и цепи нет — это PoW-валидированный gossip, не блокчейн.
 
 Полный дизайн и изначальные требования: [`docs/spec.md`](docs/spec.md).
