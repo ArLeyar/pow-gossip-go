@@ -94,11 +94,15 @@ func waitStable(t *testing.T, nodes []*node.Node, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
 	prev, stable := -1, 0
 	for time.Now().Before(deadline) {
-		sum := 0
+		sum, allConnected := 0, true
 		for _, n := range nodes {
-			sum += len(n.Peers())
+			d := len(n.Peers())
+			sum += d
+			if d == 0 {
+				allConnected = false // a still-isolated node means the topology is not done
+			}
 		}
-		if sum > 0 && sum == prev {
+		if allConnected && sum == prev {
 			if stable++; stable >= 5 {
 				return
 			}
