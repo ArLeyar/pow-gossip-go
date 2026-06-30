@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Поднимает цепочку из N нод на localhost. Каждая нода знает предыдущую (peer exchange достроит остальное).
-# Usage: scripts/cluster.sh [N] [DIFFICULTY] [MAX_OUT] [MAX_IN]   (defaults: 3 4 0 0; 0 = без лимита)
+# Brings up a chain of N nodes on localhost. Each node knows the previous one
+# (peer exchange fills in the rest).
+# Usage: scripts/cluster.sh [N] [DIFFICULTY] [MAX_OUT] [MAX_IN]   (defaults: 3 4 0 0; 0 = unbounded)
 set -euo pipefail
 
 N="${1:-3}"
@@ -16,7 +17,7 @@ cd "$root"
 mkdir -p bin logs
 
 echo "building..."
-go build -o bin/vault ./cmd/node
+go build -o bin/node ./cmd/node
 
 pids=()
 cleanup() {
@@ -27,8 +28,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# wait_tcp ждёт пока TCP-порт ноды начнёт принимать (gossip-listener поднимается параллельно HTTP,
-# поэтому ждать надо именно TCP — иначе следующая нода дёрнет dial до bind и словит refused без ретрая).
+# wait_tcp waits until a node's TCP port starts accepting. The gossip listener comes up in
+# parallel with HTTP, so we must wait on TCP specifically: otherwise the next node dials before
+# bind and hits a refused connection with no retry.
 wait_tcp() {
   local port="$1" tries=100
   while (( tries-- > 0 )); do
@@ -39,7 +41,7 @@ wait_tcp() {
   return 1
 }
 
-# wait_ready поллит HTTP /peers (для подсказок curl в конце).
+# wait_ready polls HTTP /peers (for the curl hints printed at the end).
 wait_ready() {
   local http="$1" tries=100
   while (( tries-- > 0 )); do
@@ -59,9 +61,9 @@ for (( i=1; i<=N; i++ )); do
   args=(-port "$tcp" -http "$http" -difficulty "$DIFF" -max-out "$MAXOUT" -max-in "$MAXIN" -network "$NET")
   [[ -n "$peers" ]] && args+=(-peers "$peers")
 
-  bin/vault "${args[@]}" >"logs/node$i.log" 2>&1 &
+  bin/node "${args[@]}" >"logs/node$i.log" 2>&1 &
   pids+=($!)
-  # ждём TCP-accept до старта следующей ноды (она дёрнет dial на этот порт) + HTTP для подсказок.
+  # Wait for TCP accept before starting the next node (which dials this port) + HTTP for hints.
   wait_tcp "$tcp"
   wait_ready "$http"
   printf 'node%-2d tcp=%-5d http=%-5d peers=%-16s log=logs/node%d.log\n' \

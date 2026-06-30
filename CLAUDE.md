@@ -1,39 +1,49 @@
 # pow-gossip-go — context for agents/teammates
 
-Учебная P2P-сеть: **PoW-gossip сообщений** на Go (не блокчейн — блоков/цепи нет). Нода берёт строку, майнит nonce, флудит соседям по TCP; соседи проверяют PoW, кладут в мемпул, ре-флудят. Только stdlib.
+A learning P2P network in Go: **PoW-gossip of messages** (not a blockchain — no blocks or
+chain). A node takes a string, mines a nonce, and floods it to neighbours over TCP; they
+verify the PoW, store it in a mempool, and re-flood. Stdlib only.
 
-## Команды
+## Commands
 
 ```bash
-make build      # bin/vault <- ./cmd/node
-make test       # все пакеты
-make race       # под детектором гонок (держи зелёным)
-make lint       # golangci-lint (нужен бинарь под текущий go-тулчейн)
-make cluster N=8 DIFF=4          # поднять кластер локально
+make build      # bin/node <- ./cmd/node
+make test       # all packages
+make race       # under the race detector (keep it green)
+make lint       # golangci-lint (needs a binary built with the current go toolchain)
+make cluster N=8 DIFF=4          # bring up a local cluster
 ./scripts/cluster.sh 16 4 3 8    # N=16, diff=4, max-out=3, max-in=8
 go run ./cmd/node -port 9001 -http 10001
 curl -X POST localhost:10001/broadcast -d '{"text":"go"}'
 curl localhost:10001/mempool
 ```
 
-## Карта кода
+## Code map
 
-`cmd/node` (entrypoint, флаги, сигналы) → `internal/node` (оркестрация, реализует `p2p.Handler`, HTTP) → `internal/{p2p, gossip, mempool, consensus, message}`. Граф ацикличен; `p2p` не знает про `node` (общается через `Handler`). Подробно — README «Архитектура».
+`cmd/node` (entrypoint, flags, signals) → `internal/node` (orchestration, implements
+`p2p.Handler`, HTTP) → `internal/{p2p, gossip, mempool, consensus, message}`. The graph is
+acyclic; `p2p` does not know `node` (it talks back through `Handler`). See README "Architecture".
 
-## Решения и поведение
+## Decisions and behavior
 
-- **Почему так** (TCP не libp2p, in-memory, лимиты степени, FIFO-эвикция, отвергнутые альтернативы): [`docs/adr.md`](docs/adr.md).
-- **Протокол и контракт поведения**: [`docs/spec.md`](docs/spec.md).
+- **Why it is the way it is** (TCP not libp2p, in-memory, degree limits, FIFO eviction,
+  rejected alternatives): [`docs/adr.md`](docs/adr.md).
+- **Protocol and behavior contract**: [`docs/spec.md`](docs/spec.md).
 
 ## Guardrails
 
-- **Только stdlib.** Не добавляй внешние зависимости.
-- **Scope зафиксирован** (PO: «без изменения требований»). НЕ добавляй: цепочку блоков, персист на диск, крипто-подписи, консенсус. Это упаковка и корректность того что есть.
-- **`make race` должен оставаться зелёным.** Любая правка состояния ноды/транспорта — под мьютексом.
-- **Граф пакетов ацикличен.** Новую зависимость от `node` в нижних пакетах — через интерфейс, не импортом.
-- **Лимиты степени:** out жёстко (атомарный резерв), in до потолка. Не возвращай единый total-cap — он раскалывает сеть (ADR-5).
+- **Stdlib only.** Do not add external dependencies.
+- **Scope is fixed** (PO: "no requirement changes"). Do NOT add: a block chain, on-disk
+  persistence, message signatures, consensus. This is packaging and correctness of what exists.
+- **`make race` must stay green.** Any change to node/transport state goes under the mutex.
+- **The package graph is acyclic.** A new dependency on `node` from a lower package goes
+  through an interface, not an import.
+- **Degree limits:** outbound is hard (atomic reserve), inbound up to a ceiling. Do not
+  reintroduce a single total cap — it partitions the network (ADR-5).
 
 ## Gotchas
 
-- `golangci-lint` должен быть собран тем же go-тулчейном (`go install .../golangci-lint/v2/cmd/golangci-lint@latest`), иначе падает на чужой stdlib.
-- Демо — localhost; `listen_addr` рекламируется как `127.0.0.1:<port>`. Для не-localhost нужен реальный advertised address (вне scope).
+- `golangci-lint` must be built with the same go toolchain
+  (`go install .../golangci-lint/v2/cmd/golangci-lint@latest`), or it fails on a foreign stdlib.
+- The demo is localhost; `listen_addr` is advertised as `127.0.0.1:<port>`. A non-localhost
+  setup needs a real advertised address (out of scope).

@@ -1,61 +1,89 @@
 # Architecture Decision Records
 
-Короткие записи: что решили, почему, что отвергли. Поведение и протокол — в [`spec.md`](spec.md).
+Short records: what was decided, why, what was rejected. Behavior and protocol live in
+[`spec.md`](spec.md).
 
-## ADR-1. PoW-gossip, а не блокчейн
+## ADR-1. PoW-gossip, not a blockchain
 
-**Решение:** сеть распространяет сообщения с Proof of Work через gossip-флуд. Цепочки блоков, выбора самой длинной ветки, консенсуса нет.
+**Decision:** the network spreads messages carrying Proof of Work via gossip flooding. There
+is no block chain, no longest-fork rule, no consensus.
 
-**Почему:** заказ — мемпул, broadcast строк, nonce/PoW на сообщение. Это gossip, не леджер. PoW тут не консенсус, а rate-limit/анти-спам: дорогая генерация, мгновенная проверка (асимметрия sha256).
+**Why:** the ask was a mempool, string broadcast, a nonce/PoW per message. That is gossip,
+not a ledger. PoW here is not consensus but a rate-limit / anti-spam: expensive to generate,
+instant to verify (sha256 asymmetry).
 
-**Отвергли:** блоки + цепь. Не требовалось, добавляет порядок, форки, reorg — целый слой ради не поставленной задачи (YAGNI).
+**Rejected:** blocks + chain. Not required; it adds ordering, forks, reorg — a whole layer
+for a task nobody asked for (YAGNI).
 
-## ADR-2. Сырой TCP, а не libp2p
+## ADR-2. Raw TCP, not libp2p
 
-**Решение:** транспорт — `net` поверх TCP, кадры — JSON-строки с `\n`-разделителем.
+**Decision:** the transport is `net` over TCP; frames are JSON lines with a `\n` delimiter.
 
-**Почему:** учебная цель — видеть gossip руками. Только stdlib, ноль внешних зависимостей. Handshake, peer exchange, флуд написаны явно и читаемы.
+**Why:** the learning goal is to see gossip by hand. Stdlib only, zero external dependencies.
+Handshake, peer exchange, and flooding are written explicitly and are readable.
 
-**Отвергли:** libp2p (тяжёлая зависимость, gossipsub/дискавери скрыты магией — учить нечему), gRPC (proto-генерация, лишний вес), HTTP между нодами (HTTP оставлен только для control-API под curl).
+**Rejected:** libp2p (heavy dependency, gossipsub/discovery hidden behind magic — nothing to
+learn), gRPC (proto generation, extra weight), HTTP between nodes (HTTP is kept only for the
+curl-facing control API).
 
-## ADR-3. In-memory, без персиста
+## ADR-3. In-memory, no persistence
 
-**Решение:** мемпул и список пиров живут в RAM. Рестарт ноды = чистое состояние.
+**Decision:** the mempool and peer list live in RAM. A node restart means clean state.
 
-**Почему:** демо на localhost, цель — наблюдать распространение, а не переживать перезапуск. Диск добавил бы сериализацию, версионирование, восстановление — вне scope.
+**Why:** a localhost demo whose goal is to watch propagation, not to survive restarts. Disk
+would add serialization, versioning, recovery — out of scope.
 
-**Отвергли:** BoltDB/файловый WAL. Отложено до «заготовки под рост».
+**Rejected:** BoltDB / a file WAL. Deferred until the "ready to grow" stage.
 
-## ADR-4. Разбиение на пакеты, инверсия зависимости в транспорте
+## ADR-4. Split into packages, dependency inversion in the transport
 
-**Решение:** `cmd/node` + `internal/{message,consensus,mempool,p2p,gossip,node}`. Граф ацикличен. `p2p` отдаёт входящие события через интерфейс `Handler`, реализуемый `node`.
+**Decision:** `cmd/node` + `internal/{message,consensus,mempool,p2p,gossip,node}`. The graph
+is acyclic. `p2p` emits incoming events through the `Handler` interface implemented by `node`.
 
-**Почему:** изначально весь код был `package main` в корне («портянка»). Разнесение даёт одну ответственность на пакет, тестируемость в изоляции, отсутствие циклов. `Handler` — единственный интерфейс, и он на реальной границе (транспорт не должен знать про оркестрацию), а не ради «SOLID-галочки».
+**Why:** originally all the code was one `package main` at the root (a "blob"). Splitting
+gives one responsibility per package, isolated testability, and no cycles. `Handler` is the
+single interface, and it sits on a real boundary (the transport must not know orchestration),
+not as a "SOLID checkbox".
 
-**Отвергли:** интерфейсы на каждый компонент (одна реализация = карго-культ), отдельный `internal/gossip`-vs-`node` без нужды — gossip оставлен тонким координатором дедуп/verify, relay делает node через транспорт.
+**Rejected:** an interface per component (one implementation = cargo cult); a separate
+`internal/gossip`-vs-`node` for its own sake — gossip is kept as a thin dedup/verify
+coordinator, and `node` does the relay through the transport.
 
-## ADR-5. Лимиты степени: исходящие жёстко, входящие до потолка
+## ADR-5. Degree limits: outbound hard, inbound up to a ceiling
 
-**Решение:** `-max-out` ограничивает дозвоны атомарным резервом; `-max-in` режет входящие сверх потолка. Степень ≤ `max-out+max-in`.
+**Decision:** `-max-out` caps dials via an atomic reserve; `-max-in` refuses inbound past a
+ceiling. Degree ≤ `max-out+max-in`.
 
-**Почему:** full mesh (степень N−1) не масштабируется. Модель Bitcoin: свой вклад в связность ограничен (out), чужой выбор тебя — до предела (in). Bootstrap-дозвоны идут первыми → backbone цел → сеть связна.
+**Why:** a full mesh (degree N−1) does not scale. The Bitcoin model: your own contribution to
+connectivity is bounded (out), others choosing you is allowed up to a limit (in). Bootstrap
+dials go first → the backbone stays intact → the network stays connected.
 
-**Отвергли:** единый потолок на все коннекты (in+out). На практике расколол сеть на компоненты — узлы забивали лимит кликой и отвергали bootstrap-ребро (partition, gossip не перепрыгивает разрыв). Зафиксировано экспериментом на 8 нодах.
+**Rejected:** a single cap on all connections (in+out). In practice it split the network into
+components — nodes filled the cap with a clique and refused the bootstrap edge (partition;
+gossip cannot jump the gap). Confirmed by an experiment on 8 nodes.
 
-## ADR-6. Атомарный резерв исходящего слота
+## ADR-6. Atomic outbound-slot reserve
 
-**Решение:** `-max-out` проверяется и инкрементится одним действием под мьютексом (`reserveOutboundLocked`), не через `len(peers)`.
+**Decision:** `-max-out` is checked and incremented in one action under the mutex
+(`reserveOutboundLocked`), not via `len(peers)`.
 
-**Почему:** peer exchange спавнит N параллельных `connect`. Проверка `len(peers) < max` до регистрации — TOCTOU: все N проходят разом и дозваниваются → снова full mesh. Атомарный счётчик закрывает гонку (подтверждено `-race`).
+**Why:** peer exchange spawns N concurrent `connect` calls. A `len(peers) < max` check before
+registration is a TOCTOU race: all N pass at once and dial → full mesh again. An atomic
+counter closes the race (confirmed with `-race`).
 
-## ADR-7. FIFO-эвикция мемпула
+## ADR-7. FIFO mempool eviction
 
-**Решение:** мемпул ограничен `-mempool-max`, при переполнении вытесняет старейшее.
+**Decision:** the mempool is bounded by `-mempool-max` and evicts the oldest entry when full.
 
-**Почему:** дедуп через членство в мемпуле = «видели». Без эвикции set растёт бесконечно → OOM на долгоживущей ноде.
+**Why:** dedup uses mempool membership as the "seen" set. Without eviction the set grows
+unbounded → OOM on a long-lived node.
 
-**Отвергли (отложили):** TTL по timestamp и LRU. FIFO проще и для демо достаточно. Известный хвост: вытесненное старое сообщение может быть принято повторно и ре-флужено — редко при разумном `max`.
+**Rejected (deferred):** a timestamp TTL and LRU. FIFO is simpler and enough for the demo.
+Known tail: an evicted old message can be accepted and re-flooded again — rare with a
+reasonable `max`.
 
-## Что НЕ делали (YAGNI)
+## What was NOT built (YAGNI)
 
-Крипто-подписи сообщений, персист на диск, блоки/цепь/reorg, adjustable difficulty, защита от Sybil/replay, dial-ретраи, сжатие кадров. Каждое — отдельный слой под не поставленную задачу. Добавлять при переходе от учебного демо к «заготовке под рост».
+Message signatures, on-disk persistence, blocks/chain/reorg, adjustable difficulty,
+Sybil/replay protection, dial retries, frame compression. Each is a separate layer for a task
+nobody asked for. Add them when moving from a learning demo to a "ready to grow" base.

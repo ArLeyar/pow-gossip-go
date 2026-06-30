@@ -5,10 +5,10 @@ DIFF ?= 4
 PORT ?= 9001
 
 build:
-	go build -o bin/vault ./cmd/node
+	go build -o bin/node ./cmd/node
 
 run: build
-	./bin/vault -port $(PORT)
+	./bin/node -port $(PORT)
 
 test:
 	go test ./...
