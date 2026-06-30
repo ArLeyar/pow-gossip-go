@@ -38,7 +38,6 @@ func (g *Gossiper) Accept(m message.Message) bool {
 		g.log.Printf("dup msg %s", short(id))
 		return false
 	}
-	g.log.Printf("accepted msg %s (mempool size=%d)", short(id), g.pool.Len())
 	return true
 }
 

@@ -28,6 +28,9 @@ func main() {
 	if *difficulty < 0 || *difficulty > 8 {
 		log.Fatalf("difficulty must be 0..8, got %d", *difficulty)
 	}
+	if *maxOut < 0 || *maxIn < 0 || *mempoolMax < 0 {
+		log.Fatalf("max-out, max-in, mempool-max must be >= 0 (0 = unbounded)")
+	}
 
 	hp := *httpPort
 	if hp == 0 {
@@ -62,4 +65,6 @@ func main() {
 	}
 	<-ctx.Done()
 	logger.Printf("shutting down")
+	n.Wait() // block until listener and connections are closed
+	logger.Printf("stopped")
 }

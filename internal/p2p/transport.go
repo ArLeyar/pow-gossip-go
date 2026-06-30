@@ -30,11 +30,14 @@ type Transport struct {
 	log        *log.Logger
 	handler    Handler
 
+	ctx context.Context // set once in Start; closing a conn on ctx.Done bounds every goroutine
+
 	mu            sync.Mutex
 	peers         map[string]*peer // keyed by listen address
 	outboundCount int
 	inboundCount  int
 	ln            net.Listener
+	wg            sync.WaitGroup // accept loop + per-connection goroutines
 }
 
 // New creates a transport. h receives inbound events (messages and exchanged addresses).
@@ -51,19 +54,25 @@ func New(networkID, listenAddr string, maxOut, maxIn int, logger *log.Logger, h 
 }
 
 // Start binds the listener (resolving :0 to a real port), runs the accept loop,
-// and dials the initial peers. It does not block; cancel ctx to shut down.
+// and dials the initial peers. It does not block; cancel ctx to shut down, then
+// call Wait to block until every goroutine has exited.
 func (t *Transport) Start(ctx context.Context, dialPeers []string) error {
 	ln, err := net.Listen("tcp", t.listenAddr)
 	if err != nil {
 		return err
 	}
 	t.mu.Lock()
+	t.ctx = ctx
 	t.ln = ln
 	t.listenAddr = ln.Addr().String() // resolved address (matters for :0), advertised in hello
 	t.mu.Unlock()
 	t.log.Printf("tcp listening on %s", t.listenAddr)
 
-	go t.acceptLoop(ctx, ln)
+	t.wg.Add(1)
+	go func() {
+		defer t.wg.Done()
+		t.acceptLoop(ctx, ln)
+	}()
 	go func() {
 		<-ctx.Done()
 		_ = ln.Close()
@@ -74,6 +83,10 @@ func (t *Transport) Start(ctx context.Context, dialPeers []string) error {
 	}
 	return nil
 }
+
+// Wait blocks until the accept loop and all connection goroutines have exited
+// (after ctx is cancelled). It makes shutdown observable to the caller.
+func (t *Transport) Wait() { t.wg.Wait() }
 
 // ListenAddr is the real gossip listener address (after Start, with :0 resolved).
 func (t *Transport) ListenAddr() string {
@@ -93,8 +106,24 @@ func (t *Transport) acceptLoop(ctx context.Context, ln net.Listener) {
 			}
 			return
 		}
-		go t.handleConn(conn, false)
+		t.serveConn(conn, false)
 	}
+}
+
+// serveConn runs handleConn in a tracked goroutine. Returns false (and closes the
+// conn) if the transport is already shutting down, so callers can release any
+// reservation they made.
+func (t *Transport) serveConn(conn net.Conn, outbound bool) bool {
+	if t.ctx.Err() != nil {
+		_ = conn.Close()
+		return false
+	}
+	t.wg.Add(1)
+	go func() {
+		defer t.wg.Done()
+		t.handleConn(conn, outbound)
+	}()
+	return true
 }
 
 func (t *Transport) closeAllPeers() {
@@ -121,6 +150,12 @@ func (t *Transport) reserveOutboundLocked() bool {
 	return true
 }
 
+func (t *Transport) releaseOutbound() {
+	t.mu.Lock()
+	t.outboundCount--
+	t.mu.Unlock()
+}
+
 func (t *Transport) connect(addr string) {
 	if addr == "" || addr == t.listenAddr {
 		return
@@ -135,13 +170,13 @@ func (t *Transport) connect(addr string) {
 
 	conn, err := net.Dial("tcp", addr)
 	if err != nil {
-		t.mu.Lock()
-		t.outboundCount-- // release the reserved slot
-		t.mu.Unlock()
+		t.releaseOutbound()
 		t.log.Printf("dial %s failed: %v", addr, err)
 		return
 	}
-	t.handleConn(conn, true)
+	if !t.serveConn(conn, true) {
+		t.releaseOutbound() // shutting down: handleConn won't run, so release here
+	}
 }
 
 // handleConn runs handshake, registration, peer exchange, then the read loop.
@@ -149,8 +184,20 @@ func (t *Transport) handleConn(conn net.Conn, outbound bool) {
 	defer func() { _ = conn.Close() }()
 	if outbound {
 		// Slot reserved in connect; release on any exit (handshake fail, dup, disconnect).
-		defer func() { t.mu.Lock(); t.outboundCount--; t.mu.Unlock() }()
+		defer t.releaseOutbound()
 	}
+
+	// Close the conn when the transport shuts down; this unblocks the Scan below
+	// so the goroutine exits instead of leaking on a silent peer or at shutdown.
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-t.ctx.Done():
+			_ = conn.Close()
+		case <-done:
+		}
+	}()
 
 	r, peerAddr, ok := t.handshake(conn)
 	if !ok {
@@ -253,8 +300,9 @@ func (t *Transport) readLoop(r *bufio.Scanner, peerAddr string) {
 	}
 }
 
-// Broadcast sends a message to every peer except the sender.
-func (t *Transport) Broadcast(m message.Message, except string) {
+// Broadcast sends a message to every peer except the sender and returns the
+// number of peers it was sent to.
+func (t *Transport) Broadcast(m message.Message, except string) int {
 	t.mu.Lock()
 	targets := make([]*peer, 0, len(t.peers))
 	for addr, p := range t.peers {
@@ -268,6 +316,7 @@ func (t *Transport) Broadcast(m message.Message, except string) {
 			t.log.Printf("send to %s failed: %v", p.addr, err)
 		}
 	}
+	return len(targets)
 }
 
 // Dial initiates outbound connections (also used for peer exchange).

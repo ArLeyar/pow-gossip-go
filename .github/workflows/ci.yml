@@ -24,6 +24,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      # Build golangci-lint with the same toolchain to avoid stdlib version skew.
-      - run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
+      # Pin the version (reproducible CI) and build it with the same toolchain to avoid stdlib skew.
+      - run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
       - run: golangci-lint run

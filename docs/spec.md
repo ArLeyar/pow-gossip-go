@@ -213,14 +213,17 @@ curl localhost:10003/mempool   # message arrived via gossip A->B->C
 ## Logs
 
 stdlib `log`, prefix `[:<tcp-port>]`. Events:
+- `tcp listening on <addr>` / `http listening on <addr>`
 - `peer connected <addr> (out|in)` / `peer disconnected <addr>`
 - `hello rejected <addr> net=<id>` / `inbound rejected <addr> (max-in N reached)`
-- `learned N peers via exchange`
-- `mined msg <id> nonce=<n>` (own, from HTTP)
-- `recv msg <id> from <addr> text="..."`
-- `rejected msg <id> (bad pow)` / `dup msg <id>`
-- `mempool +1 (size=N)`
-- `relayed <id> to K peers`
+- `dial <addr> failed: <err>`
+- `mined msg <id> nonce=<n> (mempool size=N)` (own, from HTTP)
+- `relayed msg <id> to K peers` (own broadcast)
+- `recv msg <id> from <addr> text="..." | relayed to K peers` (incoming, re-flooded — the full path: sender, text, fan-out)
+- `dup msg <id>` / `rejected msg <id> (bad pow)`
+
+The `recv ... from ... | relayed to K peers` line is the message-path trace promised in
+requirement #9: each hop logs who it came from, the text, and how many peers it went to next.
 
 ## Tests
 

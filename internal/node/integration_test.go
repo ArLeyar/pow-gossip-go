@@ -87,33 +87,41 @@ func waitPeers(t *testing.T, n *node.Node, atLeast int, timeout time.Duration) {
 }
 
 // A broadcast on one node reaches all others via multi-hop gossip.
+// max-out 1 forces a line topology (each node dials only its bootstrap peer, exchange cannot
+// add cross edges), so node0 and node4 have no direct edge — delivery proves the relay path,
+// not a lucky direct connection.
 func TestGossipConvergesAcrossChain(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	nodes := chain(ctx, t, 5, 0, 0)
+	nodes := chain(ctx, t, 5, 1, 0)
 	waitPeers(t, nodes[0], 1, 2*time.Second)
 
 	nodes[0].Broadcast("chain-msg")
-	waitAll(t, nodes, "chain-msg", 3*time.Second)
+	waitAll(t, nodes, "chain-msg", 5*time.Second)
 }
 
-// With 3 outbound dials out of 10 nodes a message still reaches everyone.
+// With 3 outbound dials out of 16 nodes a message still reaches everyone.
+// N=16 makes the cap meaningful: maxOut+maxIn=11 < N-1=15, so a passing degree check proves
+// the network is genuinely sparser than a full mesh.
 func TestBoundedFanoutConverges(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	const N = 10
+	const N = 16
 	nodes := chain(ctx, t, N, 3, 8) // max-out 3, max-in 8
 	waitPeers(t, nodes[N-1], 1, 3*time.Second)
 
 	nodes[0].Broadcast("fanout")
 	waitAll(t, nodes, "fanout", 5*time.Second)
 
-	// Degree stays bounded: not a full mesh, or the cap is not working.
 	for i, n := range nodes {
-		if d := len(n.Peers()); d > 3+8 {
+		d := len(n.Peers())
+		if d > 3+8 {
 			t.Errorf("node%d degree %d exceeds maxOut+maxIn=11", i, d)
+		}
+		if d >= N-1 {
+			t.Errorf("node%d degree %d is a full mesh; the cap is not limiting", i, d)
 		}
 	}
 }
