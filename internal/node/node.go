@@ -64,7 +64,7 @@ func (n *Node) Wait() { n.tr.Wait() }
 func (n *Node) OnMessage(m message.Message, fromAddr string) {
 	if n.gsp.Accept(m) {
 		k := n.tr.Broadcast(m, fromAddr)
-		n.log.Printf("recv msg %s from %s text=%q | relayed to %d peers", short(m.ID()), fromAddr, m.Text, k)
+		n.log.Printf("recv msg %s from %s text=%q | relayed to %d peers", message.ShortID(m.ID()), fromAddr, m.Text, k)
 	}
 }
 
@@ -78,7 +78,7 @@ func (n *Node) OnPeers(addrs []string) {
 func (n *Node) Broadcast(text string) message.Message {
 	m := n.gsp.Create(text, time.Now().UnixNano())
 	k := n.tr.Broadcast(m, "")
-	n.log.Printf("relayed msg %s to %d peers", short(m.ID()), k)
+	n.log.Printf("relayed msg %s to %d peers", message.ShortID(m.ID()), k)
 	return m
 }
 
@@ -93,10 +93,3 @@ func (n *Node) ListenAddr() string { return n.tr.ListenAddr() }
 
 // HTTPAddr is the resolved HTTP control address.
 func (n *Node) HTTPAddr() string { return n.cfg.HTTPAddr }
-
-func short(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
-}

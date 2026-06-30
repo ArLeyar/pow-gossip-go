@@ -48,6 +48,14 @@ func PoWHash(text string, ts int64, nonce uint64) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// ShortID truncates an ID to its first 8 hex chars for log lines.
+func ShortID(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
 // EncodeFrame serializes a frame of the given type wrapping payload as JSON.
 func EncodeFrame(typ string, payload any) ([]byte, error) {
 	p, err := json.Marshal(payload)

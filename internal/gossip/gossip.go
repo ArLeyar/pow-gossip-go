@@ -27,15 +27,15 @@ func New(pool *mempool.Pool, difficulty int, logger *log.Logger) *Gossiper {
 func (g *Gossiper) Accept(m message.Message) bool {
 	id := m.ID()
 	if g.pool.Has(id) {
-		g.log.Printf("dup msg %s", short(id))
+		g.log.Printf("dup msg %s", message.ShortID(id))
 		return false
 	}
 	if !consensus.Verify(m, g.difficulty) {
-		g.log.Printf("rejected msg %s (bad pow)", short(id))
+		g.log.Printf("rejected msg %s (bad pow)", message.ShortID(id))
 		return false
 	}
 	if !g.pool.Add(m) { // atomic dedup: of two racing peers exactly one relays
-		g.log.Printf("dup msg %s", short(id))
+		g.log.Printf("dup msg %s", message.ShortID(id))
 		return false
 	}
 	return true
@@ -46,13 +46,6 @@ func (g *Gossiper) Create(text string, ts int64) message.Message {
 	nonce, hash := consensus.Mine(text, ts, g.difficulty)
 	m := message.Message{Text: text, Timestamp: ts, Nonce: nonce, Hash: hash}
 	g.pool.Add(m)
-	g.log.Printf("mined msg %s nonce=%d (mempool size=%d)", short(m.ID()), nonce, g.pool.Len())
+	g.log.Printf("mined msg %s nonce=%d (mempool size=%d)", message.ShortID(m.ID()), nonce, g.pool.Len())
 	return m
-}
-
-func short(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
 }
